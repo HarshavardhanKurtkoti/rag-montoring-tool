@@ -24,15 +24,26 @@ from app.observability.models import (
 from app.observability.store import observability_store
 from app.observability.evaluator import rag_evaluator
 from app.observability.costs import cost_calculator
+from contextlib import asynccontextmanager
+from app.observability.tracing import tracer, langfuse_exporter
 from app.rag.pipeline import rag_pipeline
 from app.rag.prompting import prompt_manager
 from app.rag.mnemora_client import mnemora_client, mnemora_pipeline
 from evaluation.evaluate import run_evaluation, load_thresholds
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    langfuse_exporter.flush()
+    langfuse_exporter.shutdown()
+
+
 app = FastAPI(
     title="Production RAG Monitoring & Observability Platform",
     version="1.1.0",
-    description="Enterprise-grade observability, tracing, metrics, and CI regression gating for Mnemora RAG applications."
+    description="Enterprise-grade observability, tracing, metrics, and CI regression gating for Mnemora RAG applications.",
+    lifespan=lifespan
 )
 
 # Enable CORS
@@ -260,6 +271,7 @@ def ingest_telemetry(payload: TelemetryIngestPayload):
         )
 
         observability_store.save_trace(trace)
+        langfuse_exporter.export_trace(trace)
 
         return {
             "status": "ingested",

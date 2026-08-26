@@ -1,5 +1,6 @@
 import os
 import time
+import logging
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List, Generator
@@ -19,6 +20,208 @@ from app.observability.models import (
 from app.observability.store import observability_store
 from app.observability.evaluator import rag_evaluator
 from app.observability.costs import cost_calculator
+
+logger = logging.getLogger("rag.observability.tracing")
+
+
+class LangfuseTelemetryExporter:
+    """
+    Production Langfuse observability exporter following Langfuse best practices.
+    Provides automated distributed trace mapping, observation hierarchy (retriever, tool, generation),
+    evaluation scores (faithfulness, citation coverage, grounding), and safe asynchronous flushing.
+    """
+
+    def __init__(self):
+        self._client = None
+        self._initialized = False
+
+    def get_client(self):
+        """Lazy load and cache Langfuse client with environment credentials."""
+        if self._initialized:
+            return self._client
+
+        public_key = os.getenv("LANGFUSE_PUBLIC_KEY")
+        secret_key = os.getenv("LANGFUSE_SECRET_KEY")
+        host = os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST") or "https://cloud.langfuse.com"
+
+        if public_key and secret_key:
+            try:
+                from langfuse import Langfuse
+                self._client = Langfuse(
+                    public_key=public_key,
+                    secret_key=secret_key,
+                    host=host
+                )
+                self._initialized = True
+            except Exception as ex:
+                logger.warning("Failed to initialize Langfuse client: %s", ex)
+                self._client = None
+                self._initialized = True
+        else:
+            self._client = None
+            self._initialized = True
+
+        return self._client
+
+    def is_enabled(self) -> bool:
+        """Check if Langfuse credentials are configured."""
+        return self.get_client() is not None
+
+    def export_trace(self, trace: Trace) -> None:
+        """
+        Export a completed RAG Trace to Langfuse with rich hierarchical observations and evaluation scores.
+        """
+        client = self.get_client()
+        if not client:
+            return
+
+        try:
+            env = os.getenv("ENVIRONMENT", "development")
+            tags = [env, trace.prompt_version, trace.model]
+            if trace.session_id:
+                tags.append("session")
+
+            # 1. Start root trace / chain observation
+            with client.start_as_current_observation(
+                name="rag_request",
+                as_type="chain",
+                input={"query": trace.user_query},
+                metadata={
+                    "trace_id": trace.trace_id,
+                    "prompt_version": trace.prompt_version,
+                    "model": trace.model,
+                    "environment": env,
+                    "failure_category": trace.failure_category.value,
+                    "is_grounded": trace.is_grounded,
+                    "duration_ms": trace.duration_ms,
+                    "session_id": trace.session_id,
+                    "citations": trace.citations,
+                    **(trace.metadata or {})
+                }
+            ) as root_obs:
+
+                # 2. Iterate through spans to construct nested observations
+                for span in trace.spans:
+                    level = "ERROR" if span.status == SpanStatus.ERROR else "DEFAULT"
+                    
+                    if span.span_type == SpanType.RETRIEVAL:
+                        # Model retrieval operation as dedicated retriever observation
+                        with client.start_as_current_observation(
+                            name=span.name or "retrieval",
+                            as_type="retriever",
+                            input=span.inputs,
+                            level=level,
+                            status_message=span.error_message,
+                            metadata={"duration_ms": span.duration_ms}
+                        ) as ret_obs:
+                            ret_obs.update(output=span.outputs)
+
+                    elif span.span_type == SpanType.LLM_GENERATION:
+                        # Model LLM generation with usage details, model params, and prompt/completion
+                        with client.start_as_current_observation(
+                            name=span.name or "llm_generation",
+                            as_type="generation",
+                            model=trace.model,
+                            input=span.inputs or trace.prompt_text or trace.user_query,
+                            level=level,
+                            status_message=span.error_message,
+                            model_parameters={"temperature": 0.1},
+                            usage_details={
+                                "input": trace.tokens.prompt_tokens,
+                                "output": trace.tokens.completion_tokens,
+                                "total": trace.tokens.total_tokens
+                            },
+                            cost_details={"total": trace.cost_usd},
+                            metadata={"duration_ms": span.duration_ms}
+                        ) as gen_obs:
+                            gen_obs.update(output=span.outputs or trace.generated_answer)
+
+                    elif span.span_type == SpanType.RERANKING:
+                        # Model cross-encoder reranking as tool observation
+                        with client.start_as_current_observation(
+                            name=span.name or "cross_encoder_rerank",
+                            as_type="tool",
+                            input=span.inputs,
+                            level=level,
+                            status_message=span.error_message,
+                            metadata={"duration_ms": span.duration_ms}
+                        ) as tool_obs:
+                            tool_obs.update(output=span.outputs)
+
+                    else:
+                        # General span (e.g. prompt construction, preprocessing)
+                        with client.start_as_current_observation(
+                            name=span.name or "pipeline_span",
+                            as_type="span",
+                            input=span.inputs,
+                            level=level,
+                            status_message=span.error_message,
+                            metadata={"duration_ms": span.duration_ms}
+                        ) as gen_span:
+                            gen_span.update(output=span.outputs)
+
+                # Set final root output
+                current_trace_id = getattr(root_obs, "trace_id", None)
+                root_obs.update(
+                    output=trace.generated_answer,
+                    level="ERROR" if trace.status == SpanStatus.ERROR else "DEFAULT",
+                    status_message=trace.error_message
+                )
+
+            # 3. Create evaluation scores in Langfuse linked to trace
+            if current_trace_id:
+                client.create_score(
+                    name="faithfulness",
+                    value=float(trace.faithfulness_score),
+                    trace_id=current_trace_id,
+                    comment="Context entailment score calculated via RAG evaluator"
+                )
+                client.create_score(
+                    name="citation_coverage",
+                    value=float(trace.citation_coverage),
+                    trace_id=current_trace_id,
+                    comment="Percentage of sentences backed by inline document citations"
+                )
+                client.create_score(
+                    name="is_grounded",
+                    value=1.0 if trace.is_grounded else 0.0,
+                    trace_id=current_trace_id,
+                    comment="Binary grounding classification"
+                )
+                if trace.cost_usd > 0:
+                    client.create_score(
+                        name="cost_usd",
+                        value=float(trace.cost_usd),
+                        trace_id=current_trace_id,
+                        comment="Calculated inference cost in USD"
+                    )
+
+            # 4. Flush trace data to Langfuse
+            client.flush()
+
+        except Exception as ex:
+            logger.debug("Silently caught Langfuse export exception: %s", ex)
+
+    def flush(self) -> None:
+        """Flush pending Langfuse events."""
+        client = self.get_client()
+        if client:
+            try:
+                client.flush()
+            except Exception:
+                pass
+
+    def shutdown(self) -> None:
+        """Safely shut down Langfuse background threads."""
+        client = self.get_client()
+        if client:
+            try:
+                client.shutdown()
+            except Exception:
+                pass
+
+
+langfuse_exporter = LangfuseTelemetryExporter()
 
 
 class ActiveTraceContext:
@@ -146,47 +349,13 @@ class ActiveTraceContext:
         )
         self.trace.cost_usd = cost_usd
 
-        # Save to store
+        # Save to local SQLite store
         observability_store.save_trace(self.trace)
 
-        # Push to Langfuse if configured
-        self._push_langfuse_if_enabled()
+        # Export to Langfuse if enabled
+        langfuse_exporter.export_trace(self.trace)
 
         return self.trace
-
-    def _push_langfuse_if_enabled(self) -> None:
-        langfuse_pub = os.getenv("LANGFUSE_PUBLIC_KEY")
-        langfuse_sec = os.getenv("LANGFUSE_SECRET_KEY")
-        if langfuse_pub and langfuse_sec:
-            try:
-                from langfuse import Langfuse
-                lf = Langfuse(public_key=langfuse_pub, secret_key=langfuse_sec)
-                lf_trace = lf.trace(
-                    id=self.trace.trace_id,
-                    name="rag_request",
-                    user_id=self.trace.session_id,
-                    input=self.trace.user_query,
-                    output=self.trace.generated_answer,
-                    metadata={
-                        "prompt_version": self.trace.prompt_version,
-                        "faithfulness": self.trace.faithfulness_score,
-                        "citation_coverage": self.trace.citation_coverage,
-                        "failure_category": self.trace.failure_category.value
-                    }
-                )
-                for s in self.trace.spans:
-                    lf_trace.span(
-                        id=s.span_id,
-                        name=s.name,
-                        start_time=s.start_time,
-                        end_time=s.end_time,
-                        input=s.inputs,
-                        output=s.outputs,
-                        level="ERROR" if s.status == SpanStatus.ERROR else "DEFAULT",
-                        status_message=s.error_message
-                    )
-            except Exception:
-                pass
 
 
 class Tracer:

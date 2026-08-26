@@ -19,6 +19,18 @@ DEFAULT_PRICING: Dict[str, Dict[str, float]] = {
         "input_cost_per_1k": 0.00300,
         "output_cost_per_1k": 0.01500,
     },
+    "openai/gpt-oss-120b": {
+        "input_cost_per_1k": 0.00015,
+        "output_cost_per_1k": 0.00060,
+    },
+    "openai/gpt-oss-20b": {
+        "input_cost_per_1k": 0.000075,
+        "output_cost_per_1k": 0.00030,
+    },
+    "groq-llama-3.3-70b": {
+        "input_cost_per_1k": 0.00015,
+        "output_cost_per_1k": 0.00060,
+    },
     "simulator": {
         "input_cost_per_1k": 0.00015,
         "output_cost_per_1k": 0.00060,

@@ -38,7 +38,33 @@ class LLMGenerator:
 
         # Check for live API providers if keys are set
         openai_key = os.getenv("OPENAI_API_KEY")
-        if self.provider == "openai" and openai_key:
+        groq_key = os.getenv("GROQ_API_KEY")
+        provider_name = (self.provider or os.getenv("LLM_PROVIDER", "simulator")).lower()
+
+        if provider_name == "groq" and groq_key:
+            try:
+                import openai
+                client = openai.OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
+                # Map legacy/deprecated model names to active Groq production models
+                groq_model = active_model
+                if groq_model in ["gpt-4o-mini", "groq-llama-3.3-70b", "llama-3.3-70b", "default"]:
+                    groq_model = "openai/gpt-oss-120b"
+                
+                response = client.chat.completions.create(
+                    model=groq_model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt}
+                    ],
+                    temperature=temperature
+                )
+                answer = response.choices[0].message.content or ""
+                latency_ms = (time.perf_counter() - start_time) * 1000.0
+                return answer, round(latency_ms, 2)
+            except Exception:
+                pass  # fallback to simulator
+
+        elif provider_name == "openai" and openai_key:
             try:
                 import openai
                 client = openai.OpenAI(api_key=openai_key)
