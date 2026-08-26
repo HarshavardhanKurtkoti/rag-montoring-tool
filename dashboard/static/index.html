@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mnemora RAG Observability & Production Monitoring Platform</title>
+  <link rel="stylesheet" href="/static/css/dashboard.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+  <!-- Top Navigation Bar -->
+  <header class="navbar">
+    <div class="brand">
+      <div class="brand-logo" style="background: linear-gradient(135deg, #06b6d4, #3b82f6);">M</div>
+      <div>
+        <div class="brand-title">Mnemora Observability</div>
+        <div class="brand-subtitle">Production RAG Monitoring & CI Gating</div>
+      </div>
+    </div>
+
+    <nav class="nav-links">
+      <button class="nav-btn active" onclick="switchTab('overview')">System Health</button>
+      <button class="nav-btn" onclick="switchTab('sandbox')">Live Query & Trace</button>
+      <button class="nav-btn" onclick="switchTab('traces')">Trace Explorer</button>
+      <button class="nav-btn" onclick="switchTab('degradation')">Root-Cause Analyzer</button>
+      <button class="nav-btn" onclick="switchTab('evaluations')">CI Regression Gates</button>
+    </nav>
+
+    <div class="nav-actions">
+      <div class="live-indicator" id="target-live-indicator">
+        <span class="pulse-dot"></span>
+        <span id="target-status-text">MNEMORA PROD: CONNECTED</span>
+      </div>
+      <a href="https://mnemora-rag.vercel.app" target="_blank" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; text-decoration: none; display: flex; align-items: center; gap: 4px;">
+        <span>🌐 App</span>
+      </a>
+      <button class="btn btn-secondary" onclick="refreshAllData()" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Refresh</button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="container">
+
+    <!-- TAB 1: OVERVIEW & SYSTEM HEALTH -->
+    <section id="tab-overview" class="tab-pane active">
+      
+      <!-- Target System Status Banner & Microservices Topology -->
+      <div class="card" style="margin-bottom: 1.5rem; border-left: 4px solid var(--accent-cyan);">
+        <div class="card-header" style="margin-bottom: 0.75rem;">
+          <div>
+            <div class="card-title" style="display: flex; align-items: center; gap: 8px;">
+              <span>Target RAG Infrastructure:</span>
+              <span id="mnemora-target-title" style="color: var(--accent-cyan); font-weight: 700;">Mnemora RAG Engine</span>
+              <span class="badge badge-success" id="mnemora-env-badge">Production</span>
+            </div>
+            <div class="card-subtitle" id="mnemora-endpoint-subtitle">Endpoint: http://localhost:8080/api/v1 | Vercel Frontend: https://mnemora-rag.vercel.app</div>
+          </div>
+          <div style="text-align: right;">
+            <div style="font-size: 0.8rem; color: var(--text-muted);">Backend Uptime</div>
+            <div style="font-weight: 700; color: #fff;" id="mnemora-uptime-val">--</div>
+          </div>
+        </div>
+
+        <!-- Mnemora Microservices Topology Grid -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.75rem; margin-top: 1rem;" id="mnemora-topology-grid">
+          <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Vector Database</div>
+            <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-qdrant">Qdrant Cloud</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">● Healthy (Cosine)</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Keyword Search</div>
+            <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-bm25">BM25 Ranker</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">● Healthy (k1=1.5, b=0.75)</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Cross-Encoder Reranker</div>
+            <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-reranker">ms-marco-MiniLM-L-6</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">● Joint-Attention</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">LLM Provider</div>
+            <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-llm">Groq LLaMA-3.3</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">● Structured JSON Citations</div>
+          </div>
+          <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Documents / Chunks</div>
+            <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-stats">-- docs / -- chunks</div>
+            <div style="font-size: 0.75rem; color: var(--text-muted);" id="topo-tokens">-- total tokens</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-time KPI Cards Grid -->
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-label"><span>Total Traced Queries</span> 📊</div>
+          <div class="kpi-value" id="kpi-requests">--</div>
+          <div class="kpi-subtext" id="kpi-requests-sub">Queries monitored</div>
+        </div>
+
+        <div class="kpi-card kpi-cyan">
+          <div class="kpi-label"><span>P50 Latency</span> ⚡</div>
+          <div class="kpi-value" id="kpi-p50">--</div>
+          <div class="kpi-subtext">Median execution time</div>
+        </div>
+
+        <div class="kpi-card kpi-amber">
+          <div class="kpi-label"><span>P95 Latency</span> ⏱️</div>
+          <div class="kpi-value" id="kpi-p95">--</div>
+          <div class="kpi-subtext">95th percentile tail latency</div>
+        </div>
+
+        <div class="kpi-card kpi-green">
+          <div class="kpi-label"><span>Faithfulness</span> 🎯</div>
+          <div class="kpi-value" id="kpi-faithfulness">--</div>
+          <div class="kpi-subtext">Context entailment score</div>
+        </div>
+
+        <div class="kpi-card kpi-purple">
+          <div class="kpi-label"><span>Citation Coverage</span> 📑</div>
+          <div class="kpi-value" id="kpi-citations">--</div>
+          <div class="kpi-subtext">Grounded assertions</div>
+        </div>
+
+        <div class="kpi-card kpi-rose">
+          <div class="kpi-label"><span>Failure Rate</span> ⚠️</div>
+          <div class="kpi-value" id="kpi-failure-rate">--</div>
+          <div class="kpi-subtext" id="kpi-failure-sub">Errors & unfaithful answers</div>
+        </div>
+
+        <div class="kpi-card kpi-blue">
+          <div class="kpi-label"><span>Cost / 1k Reqs</span> 💰</div>
+          <div class="kpi-value" id="kpi-cost">--</div>
+          <div class="kpi-subtext" id="kpi-total-cost">Total: $0.00</div>
+        </div>
+      </div>
+
+      <!-- Historical Time-Series Charts -->
+      <div class="charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Quality Metrics Over Time</div>
+              <div class="card-subtitle">Faithfulness & Citation Coverage trends for Mnemora queries</div>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-quality"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Latency & Cost Over Time</div>
+              <div class="card-subtitle">P50 / P95 Latency and operational expense</div>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="chart-latency"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Traces Preview -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Live Ingested Telemetry Traces</div>
+          <button class="btn btn-secondary" onclick="switchTab('traces')" style="padding: 0.35rem 0.75rem; font-size: 0.8rem;">View All Traces</button>
+        </div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Trace ID</th>
+                <th>Query</th>
+                <th>Model / Version</th>
+                <th>Duration</th>
+                <th>Faithfulness</th>
+                <th>Citations</th>
+                <th>Cost</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="recent-traces-tbody">
+              <tr><td colspan="9" style="text-align: center; color: var(--text-muted);">Loading traces...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIVE QUERY SANDBOX & TRACE -->
+    <section id="tab-sandbox" class="tab-pane">
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-title" style="margin-bottom: 1rem;">Execute Live RAG Request with Multi-Stage Observability</div>
+        <form id="sandbox-form" onsubmit="handleSandboxSubmit(event)">
+          <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
+            <div>
+              <label class="form-label">User Query</label>
+              <input type="text" id="sb-query" class="form-control" placeholder="e.g. Explain how Mnemora performs hybrid retrieval." value="Explain how Mnemora performs hybrid retrieval." required>
+            </div>
+            <div>
+              <label class="form-label">Target Engine</label>
+              <select id="sb-target" class="form-control" onchange="handleTargetChange()">
+                <option value="mnemora" selected>Mnemora Production RAG</option>
+                <option value="simulator">Internal Pipeline Simulator</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Prompt Version</label>
+              <select id="sb-prompt-version" class="form-control">
+                <option value="mnemora_prod_v1" selected>mnemora_prod_v1 (Strict Structured Citations)</option>
+                <option value="answer_v2">answer_v2 (Production Standard)</option>
+                <option value="answer_v1">answer_v1 (Baseline)</option>
+                <option value="answer_v3">answer_v3 (Degraded - Hallucination Test)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Model</label>
+              <select id="sb-model" class="form-control">
+                <option value="groq-llama-3.3-70b" selected>groq-llama-3.3-70b (Mnemora Default)</option>
+                <option value="gpt-4o-mini">gpt-4o-mini</option>
+                <option value="gpt-4o">gpt-4o</option>
+                <option value="gemini-1.5-flash">gemini-1.5-flash</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="sb-submit-btn">
+            <span>🚀 Execute & Trace Query</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Live Execution Result -->
+      <div id="sandbox-result-container" style="display: none;">
+        <div class="card" style="margin-bottom: 1.5rem;">
+          <div class="card-header">
+            <div class="card-title">Generated Response & Grounded Citations</div>
+            <div id="sb-status-badge"></div>
+          </div>
+          <div id="sb-answer-text" style="font-size: 1.05rem; line-height: 1.6; margin-bottom: 1rem; color: #fff;"></div>
+          
+          <div id="sb-citations-container" style="margin-bottom: 1rem; display: flex; flex-wrap: wrap; gap: 6px;"></div>
+
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px;">
+            <div><span style="color: var(--text-muted); font-size: 0.8rem;">Duration:</span> <strong id="sb-duration">--</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.8rem;">Faithfulness:</span> <strong id="sb-faith">--</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.8rem;">Citation Coverage:</span> <strong id="sb-citations">--</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.8rem;">Total Tokens:</span> <strong id="sb-tokens">--</strong></div>
+            <div><span style="color: var(--text-muted); font-size: 0.8rem;">Estimated Cost:</span> <strong id="sb-cost">--</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Execution Waterfall & Multi-Stage Trace Breakdown</div>
+          <div id="sb-waterfall-view"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: TRACE EXPLORER -->
+    <section id="tab-traces" class="tab-pane">
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1rem;">
+          <div>
+            <label class="form-label">Search Query or Error</label>
+            <input type="text" id="trace-search" class="form-control" placeholder="Search by keywords..." oninput="debounceLoadTraces()">
+          </div>
+          <div>
+            <label class="form-label">Prompt / Pipeline Version</label>
+            <select id="trace-filter-version" class="form-control" onchange="loadTracesTable()">
+              <option value="">All Versions</option>
+              <option value="mnemora_prod_v1">mnemora_prod_v1</option>
+              <option value="answer_v2">answer_v2</option>
+              <option value="answer_v1">answer_v1</option>
+              <option value="answer_v3">answer_v3</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select id="trace-filter-status" class="form-control" onchange="loadTracesTable()">
+              <option value="">All Statuses</option>
+              <option value="SUCCESS">SUCCESS</option>
+              <option value="ERROR">ERROR</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Failure Category</label>
+            <select id="trace-filter-failure" class="form-control" onchange="loadTracesTable()">
+              <option value="">All Categories</option>
+              <option value="UNFAITHFUL_ANSWER">UNFAITHFUL_ANSWER</option>
+              <option value="CITATION_MISSING">CITATION_MISSING</option>
+              <option value="RETRIEVAL_EMPTY">RETRIEVAL_EMPTY</option>
+              <option value="RERANKER_ERROR">RERANKER_ERROR</option>
+              <option value="LLM_ERROR">LLM_ERROR</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Trace ID</th>
+                <th>Query</th>
+                <th>Version</th>
+                <th>Latency</th>
+                <th>Faithfulness</th>
+                <th>Citations</th>
+                <th>Failure Category</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="all-traces-tbody">
+              <tr><td colspan="9" style="text-align: center; color: var(--text-muted);">Loading traces...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ROOT CAUSE ANALYZER ("What happened last Tuesday?") -->
+    <section id="tab-degradation" class="tab-pane">
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">🔍 Production Degradation & Root-Cause Investigator</div>
+            <div class="card-subtitle">Solves: <em>"What happened when RAG quality degraded, why did it happen, and how do we prove the fix works?"</em></div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; align-items: flex-end;">
+          <div>
+            <label class="form-label">Baseline (Healthy Version)</label>
+            <select id="deg-baseline" class="form-control">
+              <option value="mnemora_prod_v1" selected>mnemora_prod_v1 (Mnemora Structured Citations)</option>
+              <option value="answer_v2">answer_v2 (Production Grounded)</option>
+              <option value="answer_v1">answer_v1 (Baseline)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Candidate / Regressed Version</label>
+            <select id="deg-candidate" class="form-control">
+              <option value="answer_v3" selected>answer_v3 (Degraded Prompt)</option>
+              <option value="answer_v1">answer_v1 (Baseline)</option>
+              <option value="answer_v2">answer_v2 (Production Grounded)</option>
+            </select>
+          </div>
+          <div>
+            <button class="btn btn-primary" onclick="runDegradationAnalysis()">Analyze Degradation</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="degradation-results-view" style="display: none;">
+        <div id="deg-alert-container"></div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Faithfulness Delta</div>
+            <div class="kpi-value" id="deg-faith-diff">--</div>
+            <div class="kpi-subtext" id="deg-faith-desc">--</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Citation Coverage Delta</div>
+            <div class="kpi-value" id="deg-cit-diff">--</div>
+            <div class="kpi-subtext" id="deg-cit-desc">--</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">P95 Latency Delta</div>
+            <div class="kpi-value" id="deg-p95-diff">--</div>
+            <div class="kpi-subtext" id="deg-p95-desc">--</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Failure Rate Delta</div>
+            <div class="kpi-value" id="deg-fail-diff">--</div>
+            <div class="kpi-subtext" id="deg-fail-desc">--</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom: 1rem;">Root-Cause Diagnostics & Investigation Steps</div>
+          <div id="deg-findings-list" style="margin-bottom: 1.5rem;"></div>
+
+          <div style="background: rgba(0,0,0,0.3); padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <h4 style="color: var(--accent-cyan); margin-bottom: 0.5rem;">14-Step Incident Resolution Playbook for Mnemora RAG</h4>
+            <ol style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.8; padding-left: 1.25rem;">
+              <li>Open monitoring dashboard and isolate the quality degradation timestamp.</li>
+              <li>Filter traces by prompt version or time window to inspect unfaithful or degraded requests.</li>
+              <li>Inspect retrieval spans: verify candidate chunks were retrieved across dense vector (Qdrant) and sparse BM25 indices.</li>
+              <li>Inspect reranker span: verify cross-encoder assigned high confidence to relevant documentation.</li>
+              <li>Inspect prompt construction span: check whether system prompt was modified or citation instructions were bypassed.</li>
+              <li>Inspect LLM generation: check for hallucinated facts or missing citations.</li>
+              <li>Revert prompt template or configuration to verified production version.</li>
+              <li>Trigger automated CI evaluation gate to verify regression is resolved before merging to <code>main</code>.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CI/CD REGRESSION GATES -->
+    <section id="tab-evaluations" class="tab-pane">
+      <div class="card" style="margin-bottom: 1.5rem;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">CI/CD Evaluation Runs & Quality Gates</div>
+            <div class="card-subtitle">Automated benchmark evaluation over golden dataset with strict pass/fail gating for Mnemora</div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <select id="eval-target-select" class="form-control" style="width: auto; padding: 0.4rem 0.8rem; font-size: 0.85rem;">
+              <option value="simulator" selected>Target: Local Pipeline</option>
+              <option value="mnemora">Target: Live Mnemora RAG</option>
+            </select>
+            <button class="btn btn-primary" onclick="triggerEvaluationRun()">+ Run Evaluation Gate</button>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Run ID</th>
+                <th>Timestamp</th>
+                <th>Target / Version</th>
+                <th>Samples Passed</th>
+                <th>Faithfulness</th>
+                <th>Citation Coverage</th>
+                <th>P95 Latency</th>
+                <th>Failure Rate</th>
+                <th>CI Status</th>
+              </tr>
+            </thead>
+            <tbody id="eval-runs-tbody">
+              <tr><td colspan="9" style="text-align: center; color: var(--text-muted);">Loading evaluation runs...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TRACE WATERFALL INSPECTOR MODAL -->
+  <div id="trace-modal" class="modal-backdrop" onclick="closeModalOnBackdrop(event)">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <div style="font-size: 1.1rem; font-weight: 700; color: #fff;" id="modal-trace-id">Trace Details</div>
+          <div style="font-size: 0.8rem; color: var(--text-muted);" id="modal-trace-query">--</div>
+        </div>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-trace-body">
+        <!-- Filled dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/dashboard.js"></script>
+</body>
+</html>

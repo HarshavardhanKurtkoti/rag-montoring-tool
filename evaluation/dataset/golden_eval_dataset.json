@@ -1,0 +1,66 @@
+[
+  {
+    "id": "eval_001",
+    "query": "When was Python first released and who created it?",
+    "expected_doc_id": "doc_python_history",
+    "expected_chunk_id": "chunk_rag_06",
+    "expected_keywords": ["guido van rossum", "february 20, 1991"],
+    "category": "factual"
+  },
+  {
+    "id": "eval_002",
+    "query": "How does hybrid search combine dense and sparse search techniques?",
+    "expected_doc_id": "doc_rag_arch",
+    "expected_chunk_id": "chunk_rag_02",
+    "expected_keywords": ["dense vector", "bm25", "reciprocal rank fusion"],
+    "category": "technical"
+  },
+  {
+    "id": "eval_003",
+    "query": "Why are cross-encoders used for reranking in RAG pipelines?",
+    "expected_doc_id": "doc_reranking",
+    "expected_chunk_id": "chunk_rag_03",
+    "expected_keywords": ["joint attention", "precision", "context window"],
+    "category": "technical"
+  },
+  {
+    "id": "eval_004",
+    "query": "What metrics are essential for production RAG observability and tracing?",
+    "expected_doc_id": "doc_observability",
+    "expected_chunk_id": "chunk_rag_04",
+    "expected_keywords": ["tracing", "chunk ids", "p50", "p95", "cost"],
+    "category": "observability"
+  },
+  {
+    "id": "eval_005",
+    "query": "What is faithfulness evaluation and how does citation coverage differ from it?",
+    "expected_doc_id": "doc_evaluation",
+    "expected_chunk_id": "chunk_rag_05",
+    "expected_keywords": ["entailed", "claims", "citation coverage", "citations"],
+    "category": "evaluation"
+  },
+  {
+    "id": "eval_006",
+    "query": "What is Apache Kafka and how does it store streaming data?",
+    "expected_doc_id": "doc_kafka_streams",
+    "expected_chunk_id": "chunk_rag_07",
+    "expected_keywords": ["distributed event store", "commit logs", "brokers"],
+    "category": "distributed_systems"
+  },
+  {
+    "id": "eval_007",
+    "query": "How do B-Trees compare to Log-Structured Merge (LSM) Trees?",
+    "expected_doc_id": "doc_database_indexing",
+    "expected_chunk_id": "chunk_rag_08",
+    "expected_keywords": ["b-trees", "read-heavy", "lsm", "write-heavy", "sstable"],
+    "category": "databases"
+  },
+  {
+    "id": "eval_008",
+    "query": "What is the primary benefit of Retrieval-Augmented Generation for LLMs?",
+    "expected_doc_id": "doc_rag_arch",
+    "expected_chunk_id": "chunk_rag_01",
+    "expected_keywords": ["external knowledge base", "mitigates hallucination"],
+    "category": "fundamentals"
+  }
+]

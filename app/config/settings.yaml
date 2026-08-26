@@ -1,0 +1,72 @@
+app_name: "Production RAG Observability System"
+version: "1.0.0"
+environment: "production"
+
+# RAG Pipeline Configuration
+rag:
+  default_prompt_version: "answer_v2"
+  retrieval:
+    dense_top_k: 5
+    sparse_top_k: 5
+    hybrid_alpha: 0.6  # Weight for dense vs sparse in RRF
+    fusion_top_k: 5
+  reranking:
+    enabled: true
+    top_n: 3
+    model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  generation:
+    model: "gpt-4o-mini"
+    temperature: 0.1
+    max_tokens: 512
+    provider: "simulator" # Options: "simulator", "openai", "gemini"
+
+# Observability Configuration
+observability:
+  storage_path: "data/observability.db"
+  langfuse:
+    enabled: false
+    public_key: ""
+    secret_key: ""
+    host: "https://cloud.langfuse.com"
+
+# Target Monitoring System Configuration
+target_system:
+  name: "Mnemora Production RAG"
+  enabled: true
+  default_api_url: "http://localhost:8080/api/v1"
+  live_url: "https://mnemora-rag.vercel.app"
+  timeout_seconds: 30
+  default_target: "mnemora" # "mnemora" | "native_simulator"
+
+# Token Pricing Table (Cost per 1,000 tokens in USD)
+pricing:
+  "gpt-4o-mini":
+    input_cost_per_1k: 0.00015
+    output_cost_per_1k: 0.00060
+  "gpt-4o":
+    input_cost_per_1k: 0.00250
+    output_cost_per_1k: 0.01000
+  "gemini-1.5-flash":
+    input_cost_per_1k: 0.000075
+    output_cost_per_1k: 0.000300
+  "claude-3-5-sonnet":
+    input_cost_per_1k: 0.00300
+    output_cost_per_1k: 0.01500
+  "groq-llama-3.3-70b":
+    input_cost_per_1k: 0.00059
+    output_cost_per_1k: 0.00079
+  "groq-llama-3.1-8b":
+    input_cost_per_1k: 0.00005
+    output_cost_per_1k: 0.00008
+  "simulator":
+    input_cost_per_1k: 0.00015
+    output_cost_per_1k: 0.00060
+
+# Default CI/CD Regression Evaluation Thresholds
+evaluation_thresholds:
+  min_faithfulness: 0.90
+  min_citation_coverage: 0.85
+  max_p95_latency_ms: 3500.0
+  max_failure_rate: 0.05
+  max_avg_cost_per_query: 0.005
+

@@ -1,0 +1,9 @@
+# CI/CD Quality Regression Gating Thresholds
+# Any evaluation run with metrics violating these thresholds will automatically fail CI
+
+evaluation:
+  min_faithfulness: 0.90          # Minimum 90% faithfulness required
+  min_citation_coverage: 0.85     # Minimum 85% citation coverage required
+  max_p95_latency_ms: 3500.0      # Maximum P95 latency allowed: 3.5 seconds
+  max_failure_rate: 0.05          # Maximum failure rate: 5.0%
+  max_avg_cost_per_query: 0.005   # Maximum average cost per query: $0.005 USD
