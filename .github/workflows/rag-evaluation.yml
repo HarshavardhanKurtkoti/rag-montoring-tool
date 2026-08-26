@@ -84,4 +84,8 @@ jobs:
 
     - name: Trigger Render Deploy Hook
       run: |
-        curl -f -X GET "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+        if [ -n "${{ secrets.RENDER_DEPLOY_HOOK_URL }}" ]; then
+          curl -f -X GET "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+        else
+          echo "WARNING: RENDER_DEPLOY_HOOK_URL secret is empty or not configured. Skipping deploy trigger."
+        fi
