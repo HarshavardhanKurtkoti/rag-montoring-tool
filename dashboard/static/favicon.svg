@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="cyan-blue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00e5ff" />
+      <stop offset="50%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#8b5cf6" />
+    </linearGradient>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#020617" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="1.5" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+  <!-- Rounded Base Background -->
+  <rect width="32" height="32" rx="8" fill="url(#bg-grad)" stroke="#1e293b" stroke-width="1" />
+  
+  <!-- Outer Pulse Waves (Observability / Radar) -->
+  <circle cx="16" cy="16" r="11" stroke="#00e5ff" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="2 2" />
+  <circle cx="16" cy="16" r="7.5" stroke="#3b82f6" stroke-opacity="0.35" stroke-width="1" />
+
+  <!-- Multi-layered Telemetry & RAG Prisms -->
+  <g filter="url(#glow)">
+    <!-- Top Layer / Query Plane -->
+    <path d="M16 6L6 11L16 16L26 11L16 6Z" fill="url(#cyan-blue)" fill-opacity="0.25" stroke="#00e5ff" stroke-width="1.5" stroke-linejoin="round" />
+    <!-- Middle Layer / Retrieval & Rerank -->
+    <path d="M6 16L16 21L26 16" stroke="#3b82f6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <!-- Bottom Layer / Evaluation & Telemetry -->
+    <path d="M6 21L16 26L26 21" stroke="#8b5cf6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  
+  <!-- Active Telemetry Pulse Beacon -->
+  <circle cx="16" cy="11" r="1.75" fill="#00e5ff" filter="url(#glow)" />
+</svg>

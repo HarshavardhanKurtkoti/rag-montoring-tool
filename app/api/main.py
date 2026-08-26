@@ -390,6 +390,14 @@ dashboard_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__f
 if os.path.exists(dashboard_dir):
     app.mount("/static", StaticFiles(directory=dashboard_dir), name="static")
 
+    @app.get("/favicon.ico")
+    @app.get("/favicon.svg")
+    def serve_favicon():
+        favicon_path = os.path.join(dashboard_dir, "favicon.svg")
+        if os.path.exists(favicon_path):
+            return FileResponse(favicon_path, media_type="image/svg+xml")
+        return JSONResponse({"status": "not found"}, status_code=404)
+
     @app.get("/dashboard")
     @app.get("/dashboard/")
     def serve_dashboard():
