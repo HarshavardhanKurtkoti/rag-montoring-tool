@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.9/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
@@ -27,20 +27,20 @@
     </div>
 
     <nav class="nav-links">
-      <button class="nav-btn active" onclick="switchTab('overview')">System Health</button>
-      <button class="nav-btn" onclick="switchTab('sandbox')">Live Query & Trace</button>
-      <button class="nav-btn" onclick="switchTab('traces')">Trace Explorer</button>
-      <button class="nav-btn" onclick="switchTab('degradation')">Root-Cause Analyzer</button>
-      <button class="nav-btn" onclick="switchTab('evaluations')">CI Regression Gates</button>
+      <button class="nav-btn active" onclick="switchTab('overview')">Overview</button>
+      <button class="nav-btn" onclick="switchTab('sandbox')">Query lab</button>
+      <button class="nav-btn" onclick="switchTab('traces')">Traces</button>
+      <button class="nav-btn" onclick="switchTab('degradation')">Diagnostics</button>
+      <button class="nav-btn" onclick="switchTab('evaluations')">Quality gates</button>
     </nav>
 
     <div class="nav-actions">
       <div class="live-indicator" id="target-live-indicator">
         <span class="pulse-dot"></span>
-        <span id="target-status-text">MNEMORA PROD: CONNECTED</span>
+        <span id="target-status-text">Checking connection…</span>
       </div>
-      <a href="https://mnemora-rag.vercel.app" target="_blank" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; text-decoration: none; display: flex; align-items: center; gap: 4px;">
-        <span>🌐 App</span>
+      <a href="https://mnemora-rag.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-secondary" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; text-decoration: none; display: flex; align-items: center; gap: 4px;">
+        <span>Open Mnemora ↗</span>
       </a>
       <button class="btn btn-secondary" onclick="refreshAllData()" style="padding: 0.4rem 0.8rem; font-size: 0.8rem;">Refresh</button>
     </div>
@@ -48,6 +48,13 @@
 
   <!-- Main Content Container -->
   <main class="container">
+    <div class="workspace-heading">
+      <div><div class="eyebrow"><span class="signal-dot"></span> MNEMORA / ENGINEERING CONSOLE</div>
+      <h1 id="page-heading">System overview</h1>
+      <p id="page-description">Monitor retrieval quality, operational performance and production telemetry.</p></div>
+      <div class="workspace-controls"><span id="refresh-state" role="status">Connecting to telemetry…</span>
+      <label class="toggle"><input type="checkbox" id="auto-refresh" checked> Auto-refresh</label></div>
+    </div>
 
     <!-- TAB 1: OVERVIEW & SYSTEM HEALTH -->
     <section id="tab-overview" class="tab-pane active">
@@ -59,9 +66,9 @@
             <div class="card-title" style="display: flex; align-items: center; gap: 8px;">
               <span>Target RAG Infrastructure:</span>
               <span id="mnemora-target-title" style="color: var(--accent-cyan); font-weight: 700;">Mnemora RAG Engine</span>
-              <span class="badge badge-success" id="mnemora-env-badge">Production</span>
+              <span class="badge badge-info" id="mnemora-env-badge">Production</span>
             </div>
-            <div class="card-subtitle" id="mnemora-endpoint-subtitle">Endpoint: http://localhost:8080/api/v1 | Vercel Frontend: https://mnemora-rag.vercel.app</div>
+            <div class="card-subtitle" id="mnemora-endpoint-subtitle">Waiting for target configuration…</div>
           </div>
           <div style="text-align: right;">
             <div style="font-size: 0.8rem; color: var(--text-muted);">Backend Uptime</div>
@@ -74,22 +81,22 @@
           <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Vector Database</div>
             <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-qdrant">Qdrant Cloud</div>
-            <div style="font-size: 0.75rem; color: var(--accent-green);">● Healthy (Cosine)</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">Configured · Cosine</div>
           </div>
           <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Keyword Search</div>
             <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-bm25">BM25 Ranker</div>
-            <div style="font-size: 0.75rem; color: var(--accent-green);">● Healthy (k1=1.5, b=0.75)</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">Configured · BM25</div>
           </div>
           <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Cross-Encoder Reranker</div>
             <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-reranker">ms-marco-MiniLM-L-6</div>
-            <div style="font-size: 0.75rem; color: var(--accent-green);">● Joint-Attention</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">Configured · Joint attention</div>
           </div>
           <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">LLM Provider</div>
             <div style="font-weight: 600; color: #fff; margin: 2px 0;" id="topo-llm">Groq LLaMA-3.3</div>
-            <div style="font-size: 0.75rem; color: var(--accent-green);">● Structured JSON Citations</div>
+            <div style="font-size: 0.75rem; color: var(--accent-green);">Configured · Structured citations</div>
           </div>
           <div style="background: rgba(0,0,0,0.25); padding: 0.75rem 1rem; border-radius: 8px; border: 1px solid var(--border-color);">
             <div style="font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase;">Documents / Chunks</div>
@@ -162,7 +169,7 @@
           <div class="card-header">
             <div>
               <div class="card-title">Latency & Cost Over Time</div>
-              <div class="card-subtitle">P50 / P95 Latency and operational expense</div>
+              <div class="card-subtitle">Average latency and estimated cost per request</div>
             </div>
           </div>
           <div class="chart-container">
@@ -207,18 +214,18 @@
         <form id="sandbox-form" onsubmit="handleSandboxSubmit(event)">
           <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem;">
             <div>
-              <label class="form-label">User Query</label>
+              <label class="form-label" for="sb-query">User Query</label>
               <input type="text" id="sb-query" class="form-control" placeholder="e.g. Explain how Mnemora performs hybrid retrieval." value="Explain how Mnemora performs hybrid retrieval." required>
             </div>
             <div>
-              <label class="form-label">Target Engine</label>
+              <label class="form-label" for="sb-target">Target Engine</label>
               <select id="sb-target" class="form-control" onchange="handleTargetChange()">
                 <option value="mnemora" selected>Mnemora Production RAG</option>
                 <option value="simulator">Internal Pipeline Simulator</option>
               </select>
             </div>
             <div>
-              <label class="form-label">Prompt Version</label>
+              <label class="form-label" for="sb-prompt-version">Prompt Version</label>
               <select id="sb-prompt-version" class="form-control">
                 <option value="mnemora_prod_v1" selected>mnemora_prod_v1 (Strict Structured Citations)</option>
                 <option value="answer_v2">answer_v2 (Production Standard)</option>
@@ -227,7 +234,7 @@
               </select>
             </div>
             <div>
-              <label class="form-label">Model</label>
+              <label class="form-label" for="sb-model">Model</label>
               <select id="sb-model" class="form-control">
                 <option value="groq-llama-3.3-70b" selected>groq-llama-3.3-70b (Mnemora Default)</option>
                 <option value="gpt-4o-mini">gpt-4o-mini</option>
@@ -274,12 +281,12 @@
       <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 1rem;">
           <div>
-            <label class="form-label">Search Query or Error</label>
+            <label class="form-label" for="trace-search">Search Query or Error</label>
             <input type="text" id="trace-search" class="form-control" placeholder="Search by keywords..." oninput="debounceLoadTraces()">
           </div>
           <div>
-            <label class="form-label">Prompt / Pipeline Version</label>
-            <select id="trace-filter-version" class="form-control" onchange="loadTracesTable()">
+            <label class="form-label" for="trace-filter-version">Prompt / Pipeline Version</label>
+            <select id="trace-filter-version" class="form-control" onchange="resetTracePage()">
               <option value="">All Versions</option>
               <option value="mnemora_prod_v1">mnemora_prod_v1</option>
               <option value="answer_v2">answer_v2</option>
@@ -288,16 +295,16 @@
             </select>
           </div>
           <div>
-            <label class="form-label">Status</label>
-            <select id="trace-filter-status" class="form-control" onchange="loadTracesTable()">
+            <label class="form-label" for="trace-filter-status">Status</label>
+            <select id="trace-filter-status" class="form-control" onchange="resetTracePage()">
               <option value="">All Statuses</option>
               <option value="SUCCESS">SUCCESS</option>
               <option value="ERROR">ERROR</option>
             </select>
           </div>
           <div>
-            <label class="form-label">Failure Category</label>
-            <select id="trace-filter-failure" class="form-control" onchange="loadTracesTable()">
+            <label class="form-label" for="trace-filter-failure">Failure Category</label>
+            <select id="trace-filter-failure" class="form-control" onchange="resetTracePage()">
               <option value="">All Categories</option>
               <option value="UNFAITHFUL_ANSWER">UNFAITHFUL_ANSWER</option>
               <option value="CITATION_MISSING">CITATION_MISSING</option>
@@ -310,6 +317,7 @@
       </div>
 
       <div class="card">
+        <div class="trace-toolbar"><span id="trace-count" role="status">Loading traces…</span><div><button class="btn btn-secondary" id="trace-prev" onclick="changeTracePage(-1)" disabled>Previous</button> <button class="btn btn-secondary" id="trace-next" onclick="changeTracePage(1)" disabled>Next</button></div></div>
         <div class="table-container">
           <table>
             <thead>
@@ -345,7 +353,7 @@
 
         <div style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 1rem; align-items: flex-end;">
           <div>
-            <label class="form-label">Baseline (Healthy Version)</label>
+            <label class="form-label" for="deg-baseline">Baseline (Healthy Version)</label>
             <select id="deg-baseline" class="form-control">
               <option value="mnemora_prod_v1" selected>mnemora_prod_v1 (Mnemora Structured Citations)</option>
               <option value="answer_v2">answer_v2 (Production Grounded)</option>
@@ -353,7 +361,7 @@
             </select>
           </div>
           <div>
-            <label class="form-label">Candidate / Regressed Version</label>
+            <label class="form-label" for="deg-candidate">Candidate / Regressed Version</label>
             <select id="deg-candidate" class="form-control">
               <option value="answer_v3" selected>answer_v3 (Degraded Prompt)</option>
               <option value="answer_v1">answer_v1 (Baseline)</option>
@@ -397,7 +405,7 @@
           <div id="deg-findings-list" style="margin-bottom: 1.5rem;"></div>
 
           <div style="background: rgba(0,0,0,0.3); padding: 1.25rem; border-radius: 8px; border: 1px solid var(--border-color);">
-            <h4 style="color: var(--accent-cyan); margin-bottom: 0.5rem;">14-Step Incident Resolution Playbook for Mnemora RAG</h4>
+            <h4 style="color: var(--accent-cyan); margin-bottom: 0.5rem;">Incident Resolution Playbook for Mnemora RAG</h4>
             <ol style="color: var(--text-secondary); font-size: 0.85rem; line-height: 1.8; padding-left: 1.25rem;">
               <li>Open monitoring dashboard and isolate the quality degradation timestamp.</li>
               <li>Filter traces by prompt version or time window to inspect unfaithful or degraded requests.</li>
@@ -456,14 +464,14 @@
   </main>
 
   <!-- TRACE WATERFALL INSPECTOR MODAL -->
-  <div id="trace-modal" class="modal-backdrop" onclick="closeModalOnBackdrop(event)">
+  <div id="trace-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-trace-id" onclick="closeModalOnBackdrop(event)">
     <div class="modal-content">
       <div class="modal-header">
         <div>
           <div style="font-size: 1.1rem; font-weight: 700; color: #fff;" id="modal-trace-id">Trace Details</div>
           <div style="font-size: 0.8rem; color: var(--text-muted);" id="modal-trace-query">--</div>
         </div>
-        <button class="modal-close" onclick="closeModal()">&times;</button>
+        <button class="modal-close" aria-label="Close trace details" onclick="closeModal()">&times;</button>
       </div>
       <div class="modal-body" id="modal-trace-body">
         <!-- Filled dynamically -->
