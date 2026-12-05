@@ -2,11 +2,22 @@
 let qualityChart = null;
 let latencyChart = null;
 let searchDebounceTimeout = null;
+let traceOffset = 0, traceRequest = 0, refreshing = false;
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pages = {
+ overview: ['System overview', 'Monitor retrieval quality, operational performance and production telemetry.'],
+ sandbox: ['Query lab', 'Execute a controlled query and inspect its response, citations and pipeline stages.'],
+ traces: ['Trace explorer', 'Search, filter and inspect individual requests.'],
+ degradation: ['Root-cause diagnostics', 'Compare observed prompt versions and investigate quality regressions.'],
+ evaluations: ['Quality gates', 'Run benchmark evaluations and review historical outcomes.']
+};
 
 document.addEventListener('DOMContentLoaded', () => {
-  initCharts();
+  if (typeof Chart !== "undefined") initCharts();
+  else document.querySelectorAll(".chart-container").forEach(el => el.textContent = "Chart library unavailable; metrics and traces remain accessible.");
   refreshAllData();
-  setInterval(refreshAllData, 15000); // Auto-refresh metrics and target status every 15s
+  setInterval(() => { if (document.getElementById("auto-refresh").checked && !document.hidden) refreshAllData(); }, 15000);
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); }); // Auto-refresh metrics and target status every 15s
 });
 
 function switchTab(tabId) {
@@ -19,18 +30,29 @@ function switchTab(tabId) {
   const btn = Array.from(document.querySelectorAll('.nav-links .nav-btn')).find(b => b.getAttribute('onclick')?.includes(tabId));
   if (btn) btn.classList.add('active');
 
+  if (pages[tabId]) {
+    document.getElementById('page-heading').textContent = pages[tabId][0];
+    document.getElementById('page-description').textContent = pages[tabId][1];
+  }
+  document.querySelectorAll('.nav-btn').forEach(el => el.setAttribute('aria-pressed', String(el === btn)));
   if (tabId === 'traces') loadTracesTable();
   if (tabId === 'evaluations') loadEvaluationsTable();
   if (tabId === 'degradation') runDegradationAnalysis();
 }
 
 async function refreshAllData() {
-  await Promise.all([
+  if (refreshing) return;
+  refreshing = true;
+  const state = document.getElementById('refresh-state');
+  state.textContent = 'Refreshing…';
+  const results = await Promise.allSettled([
     loadMnemoraHealth(),
     loadKPIMetrics(),
     loadHistoricalCharts(),
     loadRecentTraces(),
   ]);
+  state.textContent = results.some(r => r.status === 'rejected' || r.value === false) ? 'Some telemetry unavailable' : 'Updated ' + new Date().toLocaleTimeString();
+  refreshing = false;
 }
 
 async function loadMnemoraHealth() {
@@ -43,25 +65,26 @@ async function loadMnemoraHealth() {
     const subtitle = document.getElementById('mnemora-endpoint-subtitle');
 
     if (!res.ok) {
-      if (statusText) statusText.textContent = "MNEMORA: STANDBY";
-      return;
+      if (statusText) statusText.textContent = "MNEMORA: UNAVAILABLE";
+      indicator.dataset.state = "offline";
+      return false;
     }
 
     const data = await res.json();
     const isOnline = data.status === "operational" || data.status === "healthy";
 
     if (statusText) {
-      statusText.textContent = isOnline ? `MNEMORA PROD: CONNECTED (${data.ping_ms || 12}ms)` : `MNEMORA: ${data.status.toUpperCase()}`;
+      statusText.textContent = isOnline ? `MNEMORA PROD: CONNECTED (${data.ping_ms ?? "—"}ms)` : `MNEMORA: ${String(data.status ?? "unknown").toUpperCase()}`;
     }
     if (indicator) {
-      indicator.style.borderColor = isOnline ? "rgba(16, 185, 129, 0.4)" : "rgba(239, 68, 68, 0.4)";
+      indicator.dataset.state = isOnline ? "online" : "offline";
     }
     if (envBadge) {
       envBadge.textContent = data.environment || "Production";
       envBadge.className = isOnline ? "badge badge-success" : "badge badge-error";
     }
     if (uptimeVal) {
-      uptimeVal.textContent = data.uptime || "Operational";
+      uptimeVal.textContent = data.uptime ?? "—";
     }
     if (subtitle && data.target_url) {
       subtitle.textContent = `Backend API: ${data.target_url} | Vercel Frontend: https://mnemora-rag.vercel.app`;
@@ -72,10 +95,10 @@ async function loadMnemoraHealth() {
       const topoStats = document.getElementById('topo-stats');
       const topoTokens = document.getElementById('topo-tokens');
       if (topoStats) {
-        topoStats.textContent = `${data.stats.documents_indexed || 12} docs / ${data.stats.chunks_stored || 423} chunks`;
+        topoStats.textContent = `${data.stats.documents_indexed ?? "—"} docs / ${data.stats.chunks_stored ?? "—"} chunks`;
       }
       if (topoTokens) {
-        topoTokens.textContent = `${(data.stats.tokens_total || 38200).toLocaleString()} total tokens`;
+        topoTokens.textContent = `${(data.stats.tokens_total ?? "—").toLocaleString()} total tokens`;
       }
     }
 
@@ -88,14 +111,16 @@ async function loadMnemoraHealth() {
       if (llmEl && data.configuration.llm_model) llmEl.textContent = `${data.configuration.llm_provider || 'Groq'} (${data.configuration.llm_model})`;
     }
   } catch (err) {
-    console.warn("Could not fetch Mnemora health:", err);
+    document.getElementById("target-status-text").textContent = "MNEMORA: UNAVAILABLE";
+    document.getElementById("target-live-indicator").dataset.state = "offline";
+    return false;
   }
 }
 
 async function loadKPIMetrics() {
   try {
     const res = await fetch('/api/metrics');
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const data = await res.json();
 
     document.getElementById('kpi-requests').textContent = (data.total_requests || 0).toLocaleString();
@@ -107,7 +132,7 @@ async function loadKPIMetrics() {
     document.getElementById('kpi-cost').textContent = `$${(data.cost_per_1k_requests || 0).toFixed(4)}`;
     document.getElementById('kpi-total-cost').textContent = `Total: $${(data.total_cost_usd || 0).toFixed(4)}`;
   } catch (err) {
-    console.error("Error loading KPI metrics:", err);
+    console.error("Error loading KPI metrics:", err); return false;
   }
 }
 
@@ -122,7 +147,7 @@ function initCharts() {
           {
             label: 'Faithfulness (%)',
             data: [],
-            borderColor: '#10b981',
+            borderColor: '#34d399',
             backgroundColor: 'rgba(16, 185, 129, 0.1)',
             tension: 0.3,
             fill: true,
@@ -130,7 +155,7 @@ function initCharts() {
           {
             label: 'Citation Coverage (%)',
             data: [],
-            borderColor: '#8b5cf6',
+            borderColor: '#a5b4fc',
             backgroundColor: 'rgba(139, 92, 246, 0.1)',
             tension: 0.3,
             fill: true,
@@ -142,8 +167,8 @@ function initCharts() {
         maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8' } } },
         scales: {
-          x: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-          y: { min: 0, max: 100, ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
         }
       }
     });
@@ -159,7 +184,7 @@ function initCharts() {
           {
             label: 'Avg Latency (ms)',
             data: [],
-            borderColor: '#3b82f6',
+            borderColor: '#22d3ee',
             tension: 0.3,
             yAxisID: 'y'
           },
@@ -177,11 +202,11 @@ function initCharts() {
         maintainAspectRatio: false,
         plugins: { legend: { labels: { color: '#94a3b8' } } },
         scales: {
-          x: { ticks: { color: '#64748b' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
           y: {
             type: 'linear',
             position: 'left',
-            ticks: { color: '#64748b' },
+            ticks: { color: '#94a3b8' },
             grid: { color: 'rgba(255,255,255,0.05)' }
           },
           y1: {
@@ -199,9 +224,9 @@ function initCharts() {
 async function loadHistoricalCharts() {
   try {
     const res = await fetch('/api/metrics/historical?limit=25');
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const history = await res.json();
-    if (!history || history.length === 0) return;
+    if (!Array.isArray(history)) return false;
 
     const labels = history.map(h => {
       const d = new Date(h.timestamp);
@@ -222,14 +247,14 @@ async function loadHistoricalCharts() {
       latencyChart.update();
     }
   } catch (err) {
-    console.error("Error loading historical charts:", err);
+    console.error("Error loading historical charts:", err); return false;
   }
 }
 
 async function loadRecentTraces() {
   try {
     const res = await fetch('/api/traces?limit=10');
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const data = await res.json();
     const tbody = document.getElementById('recent-traces-tbody');
     if (!tbody) return;
@@ -240,7 +265,7 @@ async function loadRecentTraces() {
     }
 
     tbody.innerHTML = data.traces.map(t => {
-      const statusBadge = t.status === 'SUCCESS' 
+      const statusBadge = t.status === 'SUCCESS' && (!t.failure_category || t.failure_category === "NONE") 
         ? `<span class="badge badge-success">SUCCESS</span>` 
         : `<span class="badge badge-error">ERROR</span>`;
       
@@ -257,20 +282,20 @@ async function loadRecentTraces() {
 
       return `
         <tr>
-          <td><code>${shortId}</code></td>
-          <td title="${t.user_query}">${queryPreview}</td>
-          <td><span class="badge badge-cyan">${t.model || t.prompt_version}</span></td>
+          <td><code>${escapeHTML(shortId)}</code></td>
+          <td title="${escapeHTML(t.user_query)}">${escapeHTML(queryPreview)}</td>
+          <td><span class="badge badge-cyan">${escapeHTML(t.model || t.prompt_version)}</span></td>
           <td><strong>${t.duration_ms} ms</strong></td>
           <td>${faithBadge}</td>
           <td>${citBadge}</td>
           <td>$${t.cost_usd.toFixed(5)}</td>
           <td>${statusBadge}</td>
-          <td><button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="viewTraceDetail('${t.trace_id}')">Waterfall</button></td>
+          <td><button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="viewTraceDetail('${escapeHTML(encodeURIComponent(t.trace_id).replace(/'/g, '%27'))}')">Waterfall</button></td>
         </tr>
       `;
     }).join('');
   } catch (err) {
-    console.error("Error loading recent traces:", err);
+    console.error("Error loading recent traces:", err); return false;
   }
 }
 
@@ -341,7 +366,7 @@ function renderSandboxResult(result) {
   if (citContainer) {
     if (result.citations && result.citations.length > 0) {
       citContainer.innerHTML = result.citations.map(c => `
-        <span class="badge badge-purple" style="font-size: 0.8rem; padding: 4px 8px;">📑 ${c}</span>
+        <span class="badge badge-purple" style="font-size: 0.8rem; padding: 4px 8px;">📑 ${escapeHTML(c)}</span>
       `).join('');
     } else {
       citContainer.innerHTML = `<span style="color: var(--accent-rose); font-size: 0.8rem;">⚠️ No citations returned in response</span>`;
@@ -354,7 +379,7 @@ function renderSandboxResult(result) {
   } else if (result.status === 'SUCCESS' && result.is_grounded) {
     badgeEl.innerHTML = `<span class="badge badge-cyan">✓ SAFE REFUSAL / GROUNDED</span>`;
   } else {
-    badgeEl.innerHTML = `<span class="badge badge-error">⚠️ UNFAITHFUL / DEGRADED (${result.failure_category})</span>`;
+    badgeEl.innerHTML = `<span class="badge badge-error">⚠️ UNFAITHFUL / DEGRADED (${escapeHTML(result.failure_category)})</span>`;
   }
 
   document.getElementById('sb-duration').textContent = `${result.latency_ms} ms`;
@@ -371,8 +396,8 @@ function renderSandboxResult(result) {
 
 async function loadSandboxWaterfall(traceId) {
   try {
-    const res = await fetch(`/api/traces/${traceId}`);
-    if (!res.ok) return;
+    const res = await fetch(`/api/traces/${encodeURIComponent(decodeURIComponent(traceId))}`);
+    if (!res.ok) return false;
     const trace = await res.json();
     const targetEl = document.getElementById('sb-waterfall-view');
     targetEl.innerHTML = generateWaterfallHTML(trace);
@@ -385,24 +410,24 @@ function generateWaterfallHTML(trace) {
   const totalMs = trace.duration_ms || 1.0;
 
   const spansHTML = (trace.spans || []).map((s, idx) => {
-    const widthPct = Math.max(8, Math.min(100, ((s.duration_ms || 1) / totalMs) * 100));
+    const widthPct = Math.max(0, Math.min(100, ((s.duration_ms || 0) / totalMs) * 100));
     const statusColor = s.status === 'SUCCESS' ? 'var(--accent-cyan)' : 'var(--accent-rose)';
 
     let extraDetails = "";
     if (s.outputs) {
-      extraDetails = `<pre style="margin-top: 0.5rem; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 4px; font-size: 0.75rem; color: #cbd5e1; overflow-x: auto;">${JSON.stringify(s.outputs, null, 2)}</pre>`;
+      extraDetails = `<pre style="margin-top: 0.5rem; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 4px; font-size: 0.75rem; color: #cbd5e1; overflow-x: auto;">${escapeHTML(JSON.stringify(s.outputs, null, 2))}</pre>`;
     }
 
     return `
       <div style="margin-bottom: 1rem; background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color);">
         <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.35rem;">
           <div>
-            <strong style="color: #fff;">${idx + 1}. ${s.name}</strong>
-            <span class="badge badge-cyan" style="font-size: 0.7rem; margin-left: 6px;">${s.span_type}</span>
+            <strong style="color: #fff;">${idx + 1}. ${escapeHTML(s.name)}</strong>
+            <span class="badge badge-cyan" style="font-size: 0.7rem; margin-left: 6px;">${escapeHTML(s.span_type)}</span>
           </div>
           <div>
             <span style="color: #94a3b8; font-size: 0.8rem;">${s.duration_ms} ms</span>
-            <span class="badge ${s.status === 'SUCCESS' ? 'badge-success' : 'badge-error'}" style="margin-left: 6px;">${s.status}</span>
+            <span class="badge ${s.status === 'SUCCESS' ? 'badge-success' : 'badge-error'}" style="margin-left: 6px;">${escapeHTML(s.status)}</span>
           </div>
         </div>
         <div style="background: rgba(255,255,255,0.05); height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 0.5rem;">
@@ -417,8 +442,8 @@ function generateWaterfallHTML(trace) {
     <div style="margin-top: 1rem;">
       <div style="display: flex; justify-content: space-between; margin-bottom: 1rem; color: var(--text-muted); font-size: 0.8rem;">
         <span>Total Execution: <strong>${trace.duration_ms} ms</strong></span>
-        <span>Prompt Version: <strong>${trace.prompt_version}</strong></span>
-        <span>Model: <strong>${trace.model}</strong></span>
+        <span>Prompt Version: <strong>${escapeHTML(trace.prompt_version)}</strong></span>
+        <span>Model: <strong>${escapeHTML(trace.model)}</strong></span>
       </div>
       ${spansHTML}
     </div>
@@ -427,25 +452,33 @@ function generateWaterfallHTML(trace) {
 
 function debounceLoadTraces() {
   clearTimeout(searchDebounceTimeout);
-  searchDebounceTimeout = setTimeout(loadTracesTable, 300);
+  searchDebounceTimeout = setTimeout(resetTracePage, 300);
 }
 
+function resetTracePage() { traceOffset = 0; loadTracesTable(); }
+function changeTracePage(delta) { traceOffset = Math.max(0, traceOffset + delta * 50); loadTracesTable(); }
 async function loadTracesTable() {
+  const request = ++traceRequest;
   try {
     const search = document.getElementById('trace-search')?.value || '';
     const version = document.getElementById('trace-filter-version')?.value || '';
     const status = document.getElementById('trace-filter-status')?.value || '';
     const failure = document.getElementById('trace-filter-failure')?.value || '';
 
-    const params = new URLSearchParams({ limit: 50 });
+    const params = new URLSearchParams({ limit: 50, offset: traceOffset });
     if (search) params.append('search', search);
     if (version) params.append('prompt_version', version);
     if (status) params.append('status', status);
     if (failure) params.append('failure_category', failure);
 
     const res = await fetch(`/api/traces?${params.toString()}`);
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const data = await res.json();
+    if (request !== traceRequest) return;
+    const total = data.total ?? 0;
+    document.getElementById('trace-count').textContent = total ? `${traceOffset + 1}–${Math.min(traceOffset + 50, total)} of ${total} traces` : 'No matching traces';
+    document.getElementById('trace-prev').disabled = traceOffset === 0;
+    document.getElementById('trace-next').disabled = traceOffset + 50 >= total;
     const tbody = document.getElementById('all-traces-tbody');
     if (!tbody) return;
 
@@ -456,7 +489,7 @@ async function loadTracesTable() {
 
     tbody.innerHTML = data.traces.map(t => {
       const d = new Date(t.timestamp);
-      const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      const timeStr = d.toLocaleString();
       const shortId = t.trace_id.substring(0, 8);
       const queryPreview = t.user_query.length > 40 ? t.user_query.substring(0, 40) + '...' : t.user_query;
 
@@ -469,20 +502,20 @@ async function loadTracesTable() {
         : `<span class="badge badge-error">${(t.citation_coverage * 100).toFixed(0)}%</span>`;
 
       const failCategory = t.failure_category && t.failure_category !== 'NONE'
-        ? `<span class="badge badge-error">${t.failure_category}</span>`
+        ? `<span class="badge badge-error">${escapeHTML(t.failure_category)}</span>`
         : `<span class="badge badge-success">CLEAN</span>`;
 
       return `
         <tr>
           <td><span style="color: var(--text-muted); font-size: 0.8rem;">${timeStr}</span></td>
-          <td><code>${shortId}</code></td>
-          <td title="${t.user_query}">${queryPreview}</td>
-          <td><span class="badge badge-cyan">${t.prompt_version}</span></td>
+          <td><code>${escapeHTML(shortId)}</code></td>
+          <td title="${escapeHTML(t.user_query)}">${escapeHTML(queryPreview)}</td>
+          <td><span class="badge badge-cyan">${escapeHTML(t.prompt_version)}</span></td>
           <td><strong>${t.duration_ms} ms</strong></td>
           <td>${faithBadge}</td>
           <td>${citBadge}</td>
           <td>${failCategory}</td>
-          <td><button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="viewTraceDetail('${t.trace_id}')">Inspect</button></td>
+          <td><button class="btn btn-secondary" style="padding: 0.25rem 0.5rem; font-size: 0.75rem;" onclick="viewTraceDetail('${escapeHTML(encodeURIComponent(t.trace_id).replace(/'/g, '%27'))}')">Inspect</button></td>
         </tr>
       `;
     }).join('');
@@ -493,8 +526,8 @@ async function loadTracesTable() {
 
 async function viewTraceDetail(traceId) {
   try {
-    const res = await fetch(`/api/traces/${traceId}`);
-    if (!res.ok) return;
+    const res = await fetch(`/api/traces/${encodeURIComponent(decodeURIComponent(traceId))}`);
+    if (!res.ok) return false;
     const trace = await res.json();
 
     document.getElementById('modal-trace-id').textContent = `Trace Waterfall: ${trace.trace_id}`;
@@ -504,12 +537,13 @@ async function viewTraceDetail(traceId) {
     body.innerHTML = `
       <div style="margin-bottom: 1rem; background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px;">
         <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.25rem;">Answer</div>
-        <div style="color: #fff; font-size: 0.95rem; line-height: 1.6;">${trace.generated_answer || 'No answer text.'}</div>
+        <div style="color: #fff; font-size: 0.95rem; line-height: 1.6;">${escapeHTML(trace.generated_answer || 'No answer text.')}</div>
       </div>
       ${generateWaterfallHTML(trace)}
     `;
 
     document.getElementById('trace-modal').style.display = 'flex';
+    document.querySelector('.modal-close').focus();
   } catch (err) {
     console.error("Error viewing trace detail:", err);
   }
@@ -529,7 +563,7 @@ async function runDegradationAnalysis() {
 
   try {
     const res = await fetch(`/api/degradation-analysis?baseline_version=${baseline}&candidate_version=${candidate}`);
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const data = await res.json();
 
     document.getElementById('degradation-results-view').style.display = 'block';
@@ -565,7 +599,7 @@ async function runDegradationAnalysis() {
     const findingsList = document.getElementById('deg-findings-list');
     findingsList.innerHTML = (data.findings || []).map(f => `
       <div style="background: rgba(239,68,68,0.1); border-left: 3px solid var(--accent-rose); padding: 0.75rem; border-radius: 4px; margin-bottom: 0.5rem; color: #fca5a5; font-size: 0.85rem;">
-        ${f}
+        ${escapeHTML(f)}
       </div>
     `).join('') || `<div style="color: var(--accent-green);">No regression findings.</div>`;
   } catch (err) {
@@ -593,6 +627,7 @@ async function triggerEvaluationRun() {
     });
 
     const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Evaluation failed");
     if (data.is_passed) {
       alert(`✓ CI GATING PASSED! Faithfulness: ${(data.faithfulness_avg * 100).toFixed(1)}%, Citation Coverage: ${(data.citation_coverage_avg * 100).toFixed(1)}%`);
     } else {
@@ -608,7 +643,7 @@ async function triggerEvaluationRun() {
 async function loadEvaluationsTable() {
   try {
     const res = await fetch('/api/evaluations');
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const runs = await res.json();
     const tbody = document.getElementById('eval-runs-tbody');
     if (!tbody) return;
@@ -628,9 +663,9 @@ async function loadEvaluationsTable() {
 
       return `
         <tr>
-          <td><code>${shortId}</code></td>
+          <td><code>${escapeHTML(shortId)}</code></td>
           <td><span style="color: var(--text-muted); font-size: 0.8rem;">${timeStr}</span></td>
-          <td><span class="badge badge-cyan">${r.prompt_version}</span></td>
+          <td><span class="badge badge-cyan">${escapeHTML(r.prompt_version)}</span></td>
           <td><strong>${r.passed_samples} / ${r.total_samples}</strong></td>
           <td><strong>${(r.faithfulness_avg * 100).toFixed(1)}%</strong></td>
           <td><strong>${(r.citation_coverage_avg * 100).toFixed(1)}%</strong></td>
