@@ -6,17 +6,24 @@ on:
   pull_request:
     branches: [ main, master ]
 
+permissions:
+  contents: read
+
 env:
   PYTHONPATH: .
 
 jobs:
   detect-changes:
+    permissions:
+      contents: read
+      pull-requests: read
     name: 🔍 Detect Changed Components
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       backend_deps: ${{ steps.filter.outputs.backend_deps }}
       eval_pipeline: ${{ steps.filter.outputs.eval_pipeline }}
+      workflow: ${{ steps.filter.outputs.workflow }}
     steps:
     - uses: actions/checkout@v4
     - uses: dorny/paths-filter@v3
@@ -33,12 +40,14 @@ jobs:
             - 'docker-compose.yml'
           eval_pipeline:
             - 'evaluation/**'
+          workflow:
+            - '.github/workflows/rag-evaluation.yml'
 
   fast-checks:
     name: ⚡ Fast Unit & Quality Gates
     runs-on: ubuntu-latest
     needs: detect-changes
-    if: needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.backend_deps == 'true' || needs.detect-changes.outputs.eval_pipeline == 'true' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+    if: needs.detect-changes.outputs.backend == 'true' || needs.detect-changes.outputs.backend_deps == 'true' || needs.detect-changes.outputs.eval_pipeline == 'true' || needs.detect-changes.outputs.workflow == 'true' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
     
     steps:
       - name: Checkout Repository
