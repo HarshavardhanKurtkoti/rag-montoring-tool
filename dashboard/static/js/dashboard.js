@@ -31,7 +31,11 @@ function switchTab(tabId) {
   if (btn) btn.classList.add('active');
 
   if (pages[tabId]) {
-    document.getElementById('page-heading').textContent = pages[tabId][0];
+    const heading = document.getElementById('page-heading');
+    const words = pages[tabId][0].split(' ');
+    const accent = document.createElement('em');
+    accent.textContent = words.pop() + '.';
+    heading.replaceChildren(document.createTextNode(words.join(' ') + ' '), accent);
     document.getElementById('page-description').textContent = pages[tabId][1];
   }
   document.querySelectorAll('.nav-btn').forEach(el => el.setAttribute('aria-pressed', String(el === btn)));
@@ -155,8 +159,9 @@ function initCharts() {
           {
             label: 'Citation Coverage (%)',
             data: [],
-            borderColor: '#a5b4fc',
-            backgroundColor: 'rgba(139, 92, 246, 0.1)',
+            borderColor: '#a7f3d0',
+            borderDash: [5, 4],
+            backgroundColor: 'rgba(167,243,208, 0.1)',
             tension: 0.3,
             fill: true,
           }
@@ -165,10 +170,10 @@ function initCharts() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8' } } },
+        plugins: { legend: { labels: { color: '#9aaba8' } } },
         scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
-          y: { min: 0, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
+          x: { ticks: { color: '#9aaba8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          y: { min: 0, max: 100, ticks: { color: '#9aaba8' }, grid: { color: 'rgba(255,255,255,0.05)' } }
         }
       }
     });
@@ -184,14 +189,15 @@ function initCharts() {
           {
             label: 'Avg Latency (ms)',
             data: [],
-            borderColor: '#22d3ee',
+            borderColor: '#a7f3d0',
             tension: 0.3,
             yAxisID: 'y'
           },
           {
             label: 'Cost / Req ($)',
             data: [],
-            borderColor: '#f59e0b',
+            borderColor: '#9aaba8',
+            borderDash: [5, 4],
             tension: 0.3,
             yAxisID: 'y1'
           }
@@ -200,19 +206,19 @@ function initCharts() {
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { labels: { color: '#94a3b8' } } },
+        plugins: { legend: { labels: { color: '#9aaba8' } } },
         scales: {
-          x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+          x: { ticks: { color: '#9aaba8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
           y: {
             type: 'linear',
             position: 'left',
-            ticks: { color: '#94a3b8' },
+            ticks: { color: '#9aaba8' },
             grid: { color: 'rgba(255,255,255,0.05)' }
           },
           y1: {
             type: 'linear',
             position: 'right',
-            ticks: { color: '#f59e0b' },
+            ticks: { color: '#9aaba8' },
             grid: { drawOnChartArea: false }
           }
         }
@@ -415,18 +421,18 @@ function generateWaterfallHTML(trace) {
 
     let extraDetails = "";
     if (s.outputs) {
-      extraDetails = `<pre style="margin-top: 0.5rem; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 4px; font-size: 0.75rem; color: #cbd5e1; overflow-x: auto;">${escapeHTML(JSON.stringify(s.outputs, null, 2))}</pre>`;
+      extraDetails = `<pre style="margin-top: 0.5rem; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 4px; font-size: 0.75rem; color: #d6dedc; overflow-x: auto;">${escapeHTML(JSON.stringify(s.outputs, null, 2))}</pre>`;
     }
 
     return `
       <div style="margin-bottom: 1rem; background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 6px; border: 1px solid var(--border-color);">
         <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.35rem;">
           <div>
-            <strong style="color: #fff;">${idx + 1}. ${escapeHTML(s.name)}</strong>
+            <strong style="color: #f1f5f4;">${idx + 1}. ${escapeHTML(s.name)}</strong>
             <span class="badge badge-cyan" style="font-size: 0.7rem; margin-left: 6px;">${escapeHTML(s.span_type)}</span>
           </div>
           <div>
-            <span style="color: #94a3b8; font-size: 0.8rem;">${s.duration_ms} ms</span>
+            <span style="color: #9aaba8; font-size: 0.8rem;">${s.duration_ms} ms</span>
             <span class="badge ${s.status === 'SUCCESS' ? 'badge-success' : 'badge-error'}" style="margin-left: 6px;">${escapeHTML(s.status)}</span>
           </div>
         </div>
@@ -537,7 +543,7 @@ async function viewTraceDetail(traceId) {
     body.innerHTML = `
       <div style="margin-bottom: 1rem; background: rgba(0,0,0,0.3); padding: 1rem; border-radius: 8px;">
         <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.25rem;">Answer</div>
-        <div style="color: #fff; font-size: 0.95rem; line-height: 1.6;">${escapeHTML(trace.generated_answer || 'No answer text.')}</div>
+        <div style="color: #f1f5f4; font-size: 0.95rem; line-height: 1.6;">${escapeHTML(trace.generated_answer || 'No answer text.')}</div>
       </div>
       ${generateWaterfallHTML(trace)}
     `;
